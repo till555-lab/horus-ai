@@ -55,7 +55,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.5-alpha"
+        versionName = "0.1.5-fix"
     }
     signingConfigs {
         getByName("debug") {
@@ -970,6 +970,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -1018,7 +1021,19 @@ private fun fmtTokens(used: Int, limit: Int): String {
 // Global TTS state
 private var ttsEngine: TextToSpeech? = null
 private var ttsReady = false
-private var ttsSpeakingId = mutableStateOf<Long?>(null)  // msg sentAt being spoken
+private var ttsSpeakingId = mutableStateOf<Msg?>(null)  // message being spoken (compared by identity)
+
+private fun vec(name: String, path: String): ImageVector =
+    ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes(path), fill = SolidColor(Color.Black))
+        .build()
+
+private val CopyIcon: ImageVector by lazy {
+    vec("Copy", "M16,1L4,1c-1.1,0 -2,0.9 -2,2l0,14l2,0L4,3l12,0L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2l0,14c0,1.1 0.9,2 2,2l11,0c1.1,0 2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7l11,0l0,14z")
+}
+private val PauseIcon: ImageVector by lazy {
+    vec("Pause", "M6,19h4L10,5L6,5v14zM14,5v14h4L18,5h-4z")
+}
 private var ttsProgress = mutableStateOf(0f)             // 0..1
 
 class MainActivity : ComponentActivity() {
@@ -1117,7 +1132,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
     val list = rememberLazyListState()
     var peek by remember { mutableStateOf(false) }
     val speakingId by ttsSpeakingId
-    val ttsProgress by ttsProgress
+    val ttsProg by ttsProgress
 
     LaunchedEffect(st.peekTick) {
         if (st.peekTick > 0) { peek = true; delay(4000); peek = false }
@@ -1153,7 +1168,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     IconButton(onClick = { ttsEngine?.stop(); ttsSpeakingId.value = null }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Close, "Stop", tint = Gold, modifier = Modifier.size(18.dp))
                     }
-                    Slider(value = ttsProgress, onValueChange = {}, modifier = Modifier.weight(1f),
+                    Slider(value = ttsProg, onValueChange = {}, modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
                     IconButton(onClick = { ttsEngine?.stop(); ttsSpeakingId.value = null }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.PlayArrow, "Playing", tint = Gold, modifier = Modifier.size(18.dp))
@@ -1170,8 +1185,9 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                                 // Find the user message before this AI message
                                 val userMsg = (idx - 1 downTo 0).map { chat.msgs[it] }.firstOrNull { it.role == "user" }
                                 if (userMsg != null) {
-                                    // Remove from idx onwards (the AI reply and any after)
-                                    while (chat.msgs.size > idx) chat.msgs.removeAt(idx)
+                                    // Remove the user message and everything after it; handle() re-adds the user message
+                                    val uIdx = chat.msgs.indexOf(userMsg)
+                                    while (chat.msgs.size > uIdx) chat.msgs.removeAt(uIdx)
                                     st.scope.launch { Core.handle(ctx, st, chat, userMsg.text) }
                                 }
                             }
@@ -1199,7 +1215,7 @@ fun Bubble(
     m: Msg,
     st: AppState,
     chat: Chat,
-    speakingId: Long?,
+    speakingId: Msg?,
     onRegenerate: (Msg) -> Unit
 ) {
     val me = m.role == "user"
@@ -1220,22 +1236,22 @@ fun Bubble(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                 // Copy button (both user and AI)
                 IconButton(onClick = { clip.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.ContentCopy, stringResource(R.string.copy), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                    Icon(CopyIcon, stringResource(R.string.copy), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
                 }
                 // Share stub (paper plane) - both user and AI
                 IconButton(onClick = { /* TODO: share */ }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Send, stringResource(R.string.share_stub), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.share_stub), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
                 }
                 if (m.role == "ai") {
                     // TTS play/pause
-                    val isSpeaking = speakingId == m.sentAt
+                    val isSpeaking = speakingId === m
                     IconButton(onClick = {
                         if (isSpeaking) {
                             ttsEngine?.stop(); ttsSpeakingId.value = null
                         } else {
                             if (ttsReady) {
                                 ttsEngine?.stop()
-                                ttsSpeakingId.value = m.sentAt
+                                ttsSpeakingId.value = m
                                 ttsProgress.value = 0f
                                 val words = m.text.split(" ")
                                 val total = words.size.coerceAtLeast(1)
@@ -1248,11 +1264,11 @@ fun Bubble(
                                         spoken++; ttsProgress.value = spoken.toFloat() / total
                                     }
                                 })
-                                ttsEngine?.speak(m.text, TextToSpeech.QUEUE_FLUSH, null, m.sentAt.toString())
+                                ttsEngine?.speak(m.text, TextToSpeech.QUEUE_FLUSH, null, System.identityHashCode(m).toString())
                             }
                         }
                     }, modifier = Modifier.size(32.dp)) {
-                        Icon(if (isSpeaking) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        Icon(if (isSpeaking) PauseIcon else Icons.Default.PlayArrow,
                             if (isSpeaking) stringResource(R.string.tts_pause) else stringResource(R.string.tts_play),
                             tint = if (isSpeaking) Gold else Ink.copy(alpha = 0.5f),
                             modifier = Modifier.size(16.dp))
