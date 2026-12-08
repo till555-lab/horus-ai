@@ -7,27 +7,27 @@
 
     <!-- Central large yellow star -->
     <path
-        android:pathData="M54,32 Q54,52 74,54 Q54,56 54,74 Q54,56 34,54 Q54,52 54,32 Z"
+        android:pathData="M54,30 Q54,50 74,54 Q54,58 54,78 Q54,58 34,54 Q54,50 54,30 Z"
         android:fillColor="#F5B942"/>
 
-    <!-- Top-left small red star -->
+    <!-- Top-left small red star (closer to center) -->
     <path
-        android:pathData="M28,22 Q28,30 36,31 Q28,32 28,40 Q28,32 20,31 Q28,30 28,22 Z"
+        android:pathData="M34,28 Q34,35 41,36 Q34,37 34,44 Q34,37 27,36 Q34,35 34,28 Z"
         android:fillColor="#E05252"/>
 
-    <!-- Top-right small blue star -->
+    <!-- Top-right small blue star (closer to center) -->
     <path
-        android:pathData="M80,22 Q80,30 88,31 Q80,32 80,40 Q80,32 72,31 Q80,30 80,22 Z"
+        android:pathData="M74,28 Q74,35 81,36 Q74,37 74,44 Q74,37 67,36 Q74,35 74,28 Z"
         android:fillColor="#5285E0"/>
 
-    <!-- Bottom-left small green star -->
+    <!-- Bottom-left small green star (closer to center) -->
     <path
-        android:pathData="M28,68 Q28,76 36,77 Q28,78 28,86 Q28,78 20,77 Q28,76 28,68 Z"
+        android:pathData="M34,64 Q34,71 41,72 Q34,73 34,80 Q34,73 27,72 Q34,71 34,64 Z"
         android:fillColor="#52C07A"/>
 
-    <!-- Bottom-right small purple star -->
+    <!-- Bottom-right small purple star (closer to center) -->
     <path
-        android:pathData="M80,68 Q80,76 88,77 Q80,78 80,86 Q80,78 72,77 Q80,76 80,68 Z"
+        android:pathData="M74,64 Q74,71 81,72 Q74,73 74,80 Q74,73 67,72 Q74,71 74,64 Z"
         android:fillColor="#A052E0"/>
 
 </vector>

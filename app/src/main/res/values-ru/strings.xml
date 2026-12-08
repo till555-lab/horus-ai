@@ -36,7 +36,7 @@
     <string name="paid_off">%s — платная модель, она выключена (нет баланса или проблема с ключом). Пополните баланс и введите ключ заново.</string>
     <string name="tutorial_btn">Туториал</string>
     <string name="paste">Вставить</string>
-    <string name="limit_label">Лимит токенов (необязательно, для % остатка)</string>
+    <string name="limit_label">Лимит токенов (необязательно, переопределяет дефолт)</string>
     <string name="left_pct">≈ %1$d%% осталось</string>
     <string name="reset_counter">Сбросить счётчик</string>
     <string name="unlock_btn">Я пополнил баланс</string>
@@ -60,4 +60,12 @@
     <string name="tut_cerebras">1. Нажмите «Получить ключ» (cloud.cerebras.ai).\n2. Зарегистрируйтесь или войдите.\n3. Откройте API Keys и создайте ключ.\n4. Скопируйте ключ и нажмите «Вставить» в Horus.\nТребуется платный план.</string>
     <string name="tut_openrouter">1. Нажмите «Получить ключ» (openrouter.ai/keys).\n2. Зарегистрируйтесь или войдите.\n3. Нажмите Create Key.\n4. Сразу скопируйте ключ: он показывается один раз.\n5. Нажмите «Вставить» в Horus.\nУ бесплатных моделей есть дневные лимиты. Выбрать модель можно кнопкой «Обновить список моделей».</string>
     <string name="tut_mistral">1. Нажмите «Получить ключ» (console.mistral.ai/api-keys).\n2. Зарегистрируйтесь или войдите.\n3. Добавьте способ оплаты и пополните баланс.\n4. Создайте API-ключ.\n5. Скопируйте ключ и нажмите «Вставить» в Horus.\nТребуется платный план.</string>
+    <!-- Новое в 0.1.5 -->
+    <string name="copy">Копировать</string>
+    <string name="share_stub">Поделиться</string>
+    <string name="tts_play">Озвучить</string>
+    <string name="tts_pause">Остановить озвучку</string>
+    <string name="regenerate">Перегенерировать ответ</string>
+    <string name="tts_setting">Озвучивать ответы (TTS)</string>
+    <string name="tts_hint">Использует встроенный голос устройства. Язык соответствует языку сообщения.</string>
 </resources>

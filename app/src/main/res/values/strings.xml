@@ -36,7 +36,7 @@
     <string name="paid_off">%s is a paid model and is turned off (no balance or key problem). Add credits and enter the key again.</string>
     <string name="tutorial_btn">Tutorial</string>
     <string name="paste">Paste</string>
-    <string name="limit_label">Token limit (optional, for % left)</string>
+    <string name="limit_label">Token limit (optional, overrides default)</string>
     <string name="left_pct">≈ %1$d%% left</string>
     <string name="reset_counter">Reset counter</string>
     <string name="unlock_btn">I topped up my balance</string>
@@ -60,4 +60,12 @@
     <string name="tut_cerebras">1. Tap Get key (cloud.cerebras.ai).\n2. Sign up or sign in.\n3. Open API Keys and create a key.\n4. Copy the key and tap Paste in Horus.\nRequires a paid plan.</string>
     <string name="tut_openrouter">1. Tap Get key (openrouter.ai/keys).\n2. Sign up or sign in.\n3. Tap Create Key.\n4. Copy the key right away, it is shown once.\n5. Tap Paste in Horus.\nFree models have daily limits. Use Refresh model list to pick one.</string>
     <string name="tut_mistral">1. Tap Get key (console.mistral.ai/api-keys).\n2. Sign up or sign in.\n3. Add a payment method and top up the balance.\n4. Create an API key.\n5. Copy the key and tap Paste in Horus.\nRequires a paid plan.</string>
+    <!-- New in 0.1.5 -->
+    <string name="copy">Copy</string>
+    <string name="share_stub">Share</string>
+    <string name="tts_play">Read aloud</string>
+    <string name="tts_pause">Stop reading</string>
+    <string name="regenerate">Regenerate answer</string>
+    <string name="tts_setting">Read answers aloud (TTS)</string>
+    <string name="tts_hint">Uses the device\'s built-in voice. Language follows the message language.</string>
 </resources>
