@@ -67,5 +67,17 @@
     <string name="tts_pause">Stop reading</string>
     <string name="regenerate">Regenerate answer</string>
     <string name="tts_setting">Read answers aloud (TTS)</string>
+    <string name="set_ai">AI</string>
+    <string name="cat_local">Local AI</string>
+    <string name="local_info">Horus AI and other local models will be added here. Coming soon.</string>
+    <string name="soon">Coming soon</string>
+    <string name="mic_unavailable">Speech recognition is not available on this device</string>
+    <string name="file_read_fail">Could not read the file</string>
+    <string name="attach_btn">Attach</string>
+    <string name="attach_file">Text file</string>
+    <string name="attach_photo">Photo</string>
+    <string name="attach_video">Video</string>
+    <string name="mic_btn">Voice input</string>
+    <string name="voice_chat_btn">Voice chat</string>
     <string name="tts_hint">Uses the device\'s built-in voice. Language follows the message language.</string>
 </resources>

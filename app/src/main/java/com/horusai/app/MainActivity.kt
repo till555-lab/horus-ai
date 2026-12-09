@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,6 +28,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -87,6 +94,12 @@ private fun vec(name: String, path: String): ImageVector =
 
 private val CopyIcon: ImageVector by lazy {
     vec("Copy", "M16,1L4,1c-1.1,0 -2,0.9 -2,2l0,14l2,0L4,3l12,0L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2l0,14c0,1.1 0.9,2 2,2l11,0c1.1,0 2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7l11,0l0,14z")
+}
+private val MicIcon: ImageVector by lazy {
+    vec("Mic", "M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11L5,11c0,3.41 2.72,6.23 6,6.72L11,21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z")
+}
+private val WaveIcon: ImageVector by lazy {
+    vec("Wave", "M7,18h2L9,6L7,6v12zM11,22h2L13,2h-2v20zM3,14h2v-4L3,10v4zM15,18h2L17,6h-2v12zM19,10v4h2v-4h-2z")
 }
 private val PauseIcon: ImageVector by lazy {
     vec("Pause", "M6,19h4L10,5L6,5v14zM14,5v14h4L18,5h-4z")
@@ -190,6 +203,29 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
     var peek by remember { mutableStateOf(false) }
     val speakingId by ttsSpeakingId
     val ttsProg by ttsProgress
+    var attached by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var plusMenu by remember { mutableStateOf(false) }
+    val soon = stringResource(R.string.soon)
+    val micFail = stringResource(R.string.mic_unavailable)
+    val fileFail = stringResource(R.string.file_read_fail)
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val v = runCatching {
+                var name = "file"
+                ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (i >= 0 && c.moveToFirst()) name = c.getString(i) ?: "file"
+                }
+                val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                name to String(bytes.copyOf(minOf(bytes.size, 200000)), Charsets.UTF_8)
+            }.getOrNull()
+            if (v == null) Toast.makeText(ctx, fileFail, Toast.LENGTH_SHORT).show() else attached = v
+        }
+    }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val txt = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!txt.isNullOrBlank()) input = if (input.isBlank()) txt else input.trimEnd() + " " + txt
+    }
 
     LaunchedEffect(st.peekTick) {
         if (st.peekTick > 0) { peek = true; delay(4000); peek = false }
@@ -253,12 +289,38 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                 }
                 if (st.busy) { item { Text(stringResource(R.string.thinking), color = Gold, fontSize = 13.sp) } }
             }
+            attached?.let { a ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("📎 " + a.first, color = Gold, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { attached = null }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
+                Box {
+                    IconButton(onClick = { plusMenu = true }) { Icon(Icons.Default.Add, stringResource(R.string.attach_btn), tint = Gold) }
+                    DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.attach_file)) },
+                            onClick = { plusMenu = false; filePicker.launch("text/*") })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.attach_photo) + " · " + soon) },
+                            onClick = { plusMenu = false; Toast.makeText(ctx, soon, Toast.LENGTH_SHORT).show() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.attach_video) + " · " + soon) },
+                            onClick = { plusMenu = false; Toast.makeText(ctx, soon, Toast.LENGTH_SHORT).show() })
+                    }
+                }
                 OutlinedTextField(value = input, onValueChange = { input = it },
                     modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.type_message)) }, maxLines = 5)
-                IconButton(enabled = !st.busy && input.isNotBlank(), onClick = {
-                    val t = input.trim(); input = ""
-                    st.scope.launch { Core.handle(ctx, st, chat, t) }
+                IconButton(onClick = {
+                    runCatching { micLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
+                        .onFailure { Toast.makeText(ctx, micFail, Toast.LENGTH_SHORT).show() }
+                }) { Icon(MicIcon, stringResource(R.string.mic_btn), tint = Gold) }
+                IconButton(onClick = { Toast.makeText(ctx, soon, Toast.LENGTH_SHORT).show() }) {
+                    Icon(WaveIcon, stringResource(R.string.voice_chat_btn), tint = Ink.copy(alpha = 0.5f))
+                }
+                IconButton(enabled = !st.busy && (input.isNotBlank() || attached != null), onClick = {
+                    val a = attached
+                    val t = input.trim() + if (a != null) "\n\n[" + a.first + "]\n" + a.second else ""
+                    input = ""; attached = null
+                    st.scope.launch { Core.handle(ctx, st, chat, t.trim()) }
                 }) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = Gold)
                 }
@@ -297,7 +359,7 @@ fun Bubble(
                 }
                 // Share stub (paper plane) - both user and AI
                 IconButton(onClick = { /* TODO: share */ }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.share_stub), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.share_stub), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp).rotate(-25f))
                 }
                 if (m.role == "ai") {
                     // TTS play/pause
@@ -442,6 +504,16 @@ fun AiPanel(st: AppState, onClose: () -> Unit, onSettings: () -> Unit) {
     }
 }
 
+@Composable
+fun SetRow(title: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable { onClick() }) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontWeight = FontWeight.Bold, color = Gold, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, null)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(st: AppState, onBack: () -> Unit) {
@@ -454,30 +526,55 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val needKey = stringResource(R.string.need_key_first)
     val noModels = stringResource(R.string.no_models)
+    var sect by remember { mutableStateOf("menu") }
+    BackHandler(enabled = sect != "menu") {
+        sect = if (sect == "free" || sect == "paid" || sect == "local") "ai" else "menu"
+    }
+    val sectTitle = when (sect) {
+        "ai" -> stringResource(R.string.set_ai)
+        "free" -> stringResource(R.string.cat_free)
+        "paid" -> stringResource(R.string.cat_paid)
+        "local" -> stringResource(R.string.cat_local)
+        else -> stringResource(R.string.settings)
+    }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.settings)) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
+        TopAppBar(title = { Text(sectTitle) },
+            navigationIcon = { IconButton(onClick = {
+                if (sect == "menu") onBack() else sect = if (sect == "free" || sect == "paid" || sect == "local") "ai" else "menu"
+            }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.paid_note), fontSize = 13.sp)
+            if (sect == "menu") {
+                SetRow(stringResource(R.string.set_ai)) { sect = "ai" }
+            }
+            if (sect == "ai") {
+                SetRow(stringResource(R.string.cat_free)) { sect = "free" }
+                SetRow(stringResource(R.string.cat_paid)) { sect = "paid" }
+                SetRow(stringResource(R.string.cat_local)) { sect = "local" }
+            }
+            if (sect == "local") {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Horus AI", fontWeight = FontWeight.Bold, color = Gold)
+                        Text(stringResource(R.string.local_info), fontSize = 13.sp)
+                    }
+                }
+            }
+            if (sect == "paid") Text(stringResource(R.string.paid_note), fontSize = 13.sp)
 
             // TTS toggle
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (sect == "menu") Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.tts_setting), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.tts_hint), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
                 }
                 Switch(checked = st.ttsEnabled, onCheckedChange = { st.setTts(it) })
             }
-            HorizontalDivider()
+            if (sect == "menu") HorizontalDivider()
 
-            for (p in Prov.values()) {
-                if (p == Prov.values().first { it.free == p.free }) {
-                    Text(stringResource(if (p.free) R.string.cat_free else R.string.cat_paid),
-                        color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                }
+            for (p in Prov.values().filter { (sect == "free" && it.free) || (sect == "paid" && !it.free) }) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -527,8 +624,10 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
                     }
                 }
             }
-            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.about_text), fontSize = 13.sp)
+            if (sect == "menu") {
+                Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.about_text), fontSize = 13.sp)
+            }
         }
     }
     picker?.let { pk ->

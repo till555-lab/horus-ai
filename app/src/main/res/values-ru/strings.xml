@@ -67,5 +67,17 @@
     <string name="tts_pause">Остановить озвучку</string>
     <string name="regenerate">Перегенерировать ответ</string>
     <string name="tts_setting">Озвучивать ответы (TTS)</string>
+    <string name="set_ai">ИИ</string>
+    <string name="cat_local">Локальные ИИ</string>
+    <string name="local_info">Здесь будут Horus AI и другие локальные модели. Скоро.</string>
+    <string name="soon">Скоро</string>
+    <string name="mic_unavailable">Распознавание речи недоступно на этом устройстве</string>
+    <string name="file_read_fail">Не удалось прочитать файл</string>
+    <string name="attach_btn">Прикрепить</string>
+    <string name="attach_file">Текстовый файл</string>
+    <string name="attach_photo">Фото</string>
+    <string name="attach_video">Видео</string>
+    <string name="mic_btn">Голосовой ввод</string>
+    <string name="voice_chat_btn">Голосовой чат</string>
     <string name="tts_hint">Использует встроенный голос устройства. Язык соответствует языку сообщения.</string>
 </resources>
