@@ -55,7 +55,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.8-alpha"
+        versionName = "0.1.9-alpha"
     }
     signingConfigs {
         getByName("debug") {
@@ -251,6 +251,8 @@ dependencies {
     <string name="cat_local">Local AI</string>
     <string name="local_info">Horus AI and other local models will be added here. Coming soon.</string>
     <string name="soon">Coming soon</string>
+    <string name="voice_show_all">Show all voices</string>
+    <string name="voice_show_less">Show fewer voices</string>
     <string name="set_voice">Voice</string>
     <string name="voice_default">Phone built-in voice (default)</string>
     <string name="voice_listen">Listen</string>
@@ -265,9 +267,9 @@ dependencies {
     <string name="lang_reply">AI reply language</string>
     <string name="lang_auto">Auto</string>
     <string name="mic_unavailable">Speech recognition is not available on this device</string>
-    <string name="file_read_fail">Could not read the file</string>
+    <string name="file_read_fail">Could not read this file (text and code files only for now)</string>
     <string name="attach_btn">Attach</string>
-    <string name="attach_file">Text file</string>
+    <string name="attach_file">File</string>
     <string name="attach_photo">Photo</string>
     <string name="attach_video">Video</string>
     <string name="mic_btn">Voice input</string>
@@ -348,6 +350,8 @@ dependencies {
     <string name="cat_local">Локальные ИИ</string>
     <string name="local_info">Здесь будут Horus AI и другие локальные модели. Скоро.</string>
     <string name="soon">Скоро</string>
+    <string name="voice_show_all">Показать все голоса</string>
+    <string name="voice_show_less">Показать меньше голосов</string>
     <string name="set_voice">Голос</string>
     <string name="voice_default">Встроенный голос телефона (по умолчанию)</string>
     <string name="voice_listen">Слушать</string>
@@ -362,9 +366,9 @@ dependencies {
     <string name="lang_reply">Язык ответов ИИ</string>
     <string name="lang_auto">Авто</string>
     <string name="mic_unavailable">Распознавание речи недоступно на этом устройстве</string>
-    <string name="file_read_fail">Не удалось прочитать файл</string>
+    <string name="file_read_fail">Не удалось прочитать файл (пока только текстовые и кодовые файлы)</string>
     <string name="attach_btn">Прикрепить</string>
-    <string name="attach_file">Текстовый файл</string>
+    <string name="attach_file">Файл</string>
     <string name="attach_photo">Фото</string>
     <string name="attach_video">Видео</string>
     <string name="mic_btn">Голосовой ввод</string>
@@ -445,6 +449,8 @@ dependencies {
     <string name="cat_local">Локальні ШІ</string>
     <string name="local_info">Тут будуть Horus AI та інші локальні моделі. Незабаром.</string>
     <string name="soon">Незабаром</string>
+    <string name="voice_show_all">Показати всі голоси</string>
+    <string name="voice_show_less">Показати менше голосів</string>
     <string name="set_voice">Голос</string>
     <string name="voice_default">Вбудований голос телефона (за замовчуванням)</string>
     <string name="voice_listen">Слухати</string>
@@ -459,9 +465,9 @@ dependencies {
     <string name="lang_reply">Мова відповідей ШІ</string>
     <string name="lang_auto">Авто</string>
     <string name="mic_unavailable">Розпізнавання мовлення недоступне на цьому пристрої</string>
-    <string name="file_read_fail">Не вдалося прочитати файл</string>
+    <string name="file_read_fail">Не вдалося прочитати файл (поки що лише текстові та кодові файли)</string>
     <string name="attach_btn">Прикріпити</string>
-    <string name="attach_file">Текстовий файл</string>
+    <string name="attach_file">Файл</string>
     <string name="attach_photo">Фото</string>
     <string name="attach_video">Відео</string>
     <string name="mic_btn">Голосовий ввід</string>
@@ -1410,6 +1416,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     if (i >= 0 && c.moveToFirst()) name = c.getString(i) ?: "file"
                 }
                 val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                if (bytes.copyOf(minOf(bytes.size, 4000)).any { it.toInt() == 0 }) throw IllegalStateException("binary")
                 name to String(bytes.copyOf(minOf(bytes.size, 200000)), Charsets.UTF_8)
             }.getOrNull()
             if (v == null) Toast.makeText(ctx, fileFail, Toast.LENGTH_SHORT).show() else attached = v
@@ -1499,7 +1506,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     IconButton(onClick = { plusMenu = true }) { Icon(Icons.Default.Add, stringResource(R.string.attach_btn), tint = Gold) }
                     DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.attach_file)) },
-                            onClick = { plusMenu = false; filePicker.launch("text/*") })
+                            onClick = { plusMenu = false; filePicker.launch("*/*") })
                         DropdownMenuItem(text = { Text(stringResource(R.string.attach_photo) + " · " + soon) },
                             onClick = { plusMenu = false; Toast.makeText(ctx, soon, Toast.LENGTH_SHORT).show() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.attach_video) + " · " + soon) },
@@ -1633,6 +1640,15 @@ fun AiPanel(st: AppState, onClose: () -> Unit, onSettings: () -> Unit) {
                 Text(stringResource(R.string.ai_panel_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.tap_model), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
                 Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.cat_local), color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Horus AI", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.local_soon), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
+                    }
+                    Switch(checked = false, enabled = false, onCheckedChange = {})
+                }
+                HorizontalDivider()
                 for (p in Prov.values()) {
                     if (p == Prov.values().first { it.free == p.free }) {
                         Text(stringResource(if (p.free) R.string.cat_free else R.string.cat_paid),
@@ -1676,14 +1692,6 @@ fun AiPanel(st: AppState, onClose: () -> Unit, onSettings: () -> Unit) {
                     }
                     HorizontalDivider()
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Horus AI", fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.local_soon), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
-                    }
-                    Switch(checked = false, enabled = false, onCheckedChange = {})
-                }
-                HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1753,9 +1761,11 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
                 var chosen by remember { mutableStateOf(LangPrefs.voice(vctx)) }
                 val soonV = stringResource(R.string.soon)
                 val eng = ttsEngine
-                val vlist = remember(ttsReady) {
+                var showAll by remember { mutableStateOf(false) }
+                val vAll = remember(ttsReady) {
                     runCatching { eng?.voices?.filter { it.locale.language in setOf("ru", "uk", "en") }?.sortedWith(compareBy<android.speech.tts.Voice>({ it.locale.language }, { it.name })) }.getOrNull() ?: emptyList()
                 }
+                val vlist = if (showAll) vAll else vAll.filter { !it.isNetworkConnectionRequired }.groupBy { it.locale.language }.flatMap { it.value.take(2) }
                 Card(Modifier.fillMaxWidth().clickable { chosen = ""; LangPrefs.setVoice(vctx, "") }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.voice_default), modifier = Modifier.weight(1f), color = if (chosen.isBlank()) Gold else Ink, fontWeight = FontWeight.Bold)
@@ -1780,6 +1790,9 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
                             }) { Text(stringResource(R.string.voice_listen)) }
                         }
                     }
+                }
+                TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (showAll) R.string.voice_show_less else R.string.voice_show_all))
                 }
                 OutlinedButton(onClick = {
                     runCatching { vctx.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
