@@ -71,6 +71,8 @@
     <string name="cat_local">Локальні ШІ</string>
     <string name="local_info">Тут будуть Horus AI та інші локальні моделі. Незабаром.</string>
     <string name="soon">Незабаром</string>
+    <string name="voice_show_all">Показати всі голоси</string>
+    <string name="voice_show_less">Показати менше голосів</string>
     <string name="set_voice">Голос</string>
     <string name="voice_default">Вбудований голос телефона (за замовчуванням)</string>
     <string name="voice_listen">Слухати</string>
@@ -85,9 +87,9 @@
     <string name="lang_reply">Мова відповідей ШІ</string>
     <string name="lang_auto">Авто</string>
     <string name="mic_unavailable">Розпізнавання мовлення недоступне на цьому пристрої</string>
-    <string name="file_read_fail">Не вдалося прочитати файл</string>
+    <string name="file_read_fail">Не вдалося прочитати файл (поки що лише текстові та кодові файли)</string>
     <string name="attach_btn">Прикріпити</string>
-    <string name="attach_file">Текстовий файл</string>
+    <string name="attach_file">Файл</string>
     <string name="attach_photo">Фото</string>
     <string name="attach_video">Відео</string>
     <string name="mic_btn">Голосовий ввід</string>

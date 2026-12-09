@@ -379,6 +379,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     if (i >= 0 && c.moveToFirst()) name = c.getString(i) ?: "file"
                 }
                 val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                if (bytes.copyOf(minOf(bytes.size, 4000)).any { it.toInt() == 0 }) throw IllegalStateException("binary")
                 name to String(bytes.copyOf(minOf(bytes.size, 200000)), Charsets.UTF_8)
             }.getOrNull()
             if (v == null) Toast.makeText(ctx, fileFail, Toast.LENGTH_SHORT).show() else attached = v
@@ -468,7 +469,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     IconButton(onClick = { plusMenu = true }) { Icon(Icons.Default.Add, stringResource(R.string.attach_btn), tint = Gold) }
                     DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.attach_file)) },
-                            onClick = { plusMenu = false; filePicker.launch("text/*") })
+                            onClick = { plusMenu = false; filePicker.launch("*/*") })
                         DropdownMenuItem(text = { Text(stringResource(R.string.attach_photo) + " · " + soon) },
                             onClick = { plusMenu = false; Toast.makeText(ctx, soon, Toast.LENGTH_SHORT).show() })
                         DropdownMenuItem(text = { Text(stringResource(R.string.attach_video) + " · " + soon) },
@@ -602,6 +603,15 @@ fun AiPanel(st: AppState, onClose: () -> Unit, onSettings: () -> Unit) {
                 Text(stringResource(R.string.ai_panel_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.tap_model), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
                 Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.cat_local), color = Gold, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Horus AI", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.local_soon), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
+                    }
+                    Switch(checked = false, enabled = false, onCheckedChange = {})
+                }
+                HorizontalDivider()
                 for (p in Prov.values()) {
                     if (p == Prov.values().first { it.free == p.free }) {
                         Text(stringResource(if (p.free) R.string.cat_free else R.string.cat_paid),
@@ -645,14 +655,6 @@ fun AiPanel(st: AppState, onClose: () -> Unit, onSettings: () -> Unit) {
                     }
                     HorizontalDivider()
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Horus AI", fontWeight = FontWeight.Bold)
-                        Text(stringResource(R.string.local_soon), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
-                    }
-                    Switch(checked = false, enabled = false, onCheckedChange = {})
-                }
-                HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -722,9 +724,11 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
                 var chosen by remember { mutableStateOf(LangPrefs.voice(vctx)) }
                 val soonV = stringResource(R.string.soon)
                 val eng = ttsEngine
-                val vlist = remember(ttsReady) {
+                var showAll by remember { mutableStateOf(false) }
+                val vAll = remember(ttsReady) {
                     runCatching { eng?.voices?.filter { it.locale.language in setOf("ru", "uk", "en") }?.sortedWith(compareBy<android.speech.tts.Voice>({ it.locale.language }, { it.name })) }.getOrNull() ?: emptyList()
                 }
+                val vlist = if (showAll) vAll else vAll.filter { !it.isNetworkConnectionRequired }.groupBy { it.locale.language }.flatMap { it.value.take(2) }
                 Card(Modifier.fillMaxWidth().clickable { chosen = ""; LangPrefs.setVoice(vctx, "") }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.voice_default), modifier = Modifier.weight(1f), color = if (chosen.isBlank()) Gold else Ink, fontWeight = FontWeight.Bold)
@@ -749,6 +753,9 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
                             }) { Text(stringResource(R.string.voice_listen)) }
                         }
                     }
+                }
+                TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (showAll) R.string.voice_show_less else R.string.voice_show_all))
                 }
                 OutlinedButton(onClick = {
                     runCatching { vctx.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
