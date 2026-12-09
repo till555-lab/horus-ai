@@ -71,6 +71,14 @@
     <string name="cat_local">Локальні ШІ</string>
     <string name="local_info">Тут будуть Horus AI та інші локальні моделі. Незабаром.</string>
     <string name="soon">Незабаром</string>
+    <string name="set_voice">Голос</string>
+    <string name="voice_default">Вбудований голос телефона (за замовчуванням)</string>
+    <string name="voice_listen">Слухати</string>
+    <string name="voice_install">Встановити голосові дані</string>
+    <string name="voice_import">Завантажити / імпортувати голоси</string>
+    <string name="voice_downloaded">Завантажені голоси</string>
+    <string name="tts_no_voice">Немає голосових даних для цієї мови. Використовується голос за замовчуванням. Встановити: Налаштування, Голос.</string>
+    <string name="tts_install_fail">Не вдалося відкрити встановлення голосу</string>
     <string name="set_lang">Мова</string>
     <string name="lang_ui">Мова застосунку</string>
     <string name="lang_tts">Мова озвучення</string>

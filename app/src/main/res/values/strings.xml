@@ -71,6 +71,14 @@
     <string name="cat_local">Local AI</string>
     <string name="local_info">Horus AI and other local models will be added here. Coming soon.</string>
     <string name="soon">Coming soon</string>
+    <string name="set_voice">Voice</string>
+    <string name="voice_default">Phone built-in voice (default)</string>
+    <string name="voice_listen">Listen</string>
+    <string name="voice_install">Install voice data</string>
+    <string name="voice_import">Download / import voices</string>
+    <string name="voice_downloaded">Downloaded voices</string>
+    <string name="tts_no_voice">No voice data for this language. Using the default voice. Install it in Settings, Voice.</string>
+    <string name="tts_install_fail">Could not open voice installer</string>
     <string name="set_lang">Language</string>
     <string name="lang_ui">App language</string>
     <string name="lang_tts">Voice language</string>

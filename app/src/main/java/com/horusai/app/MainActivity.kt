@@ -120,6 +120,8 @@ object LangPrefs {
     fun ui(ctx: Context): String = sp(ctx).getString("ui", "") ?: ""
     fun tts(ctx: Context): String = sp(ctx).getString("tts", "auto") ?: "auto"
     fun reply(ctx: Context): String = sp(ctx).getString("reply", "auto") ?: "auto"
+    fun voice(ctx: Context): String = sp(ctx).getString("voice", "") ?: ""
+    fun setVoice(ctx: Context, v: String) { sp(ctx).edit().putString("voice", v).apply() }
     fun setUi(ctx: Context, v: String) { sp(ctx).edit().putString("ui", v).apply() }
     fun setTts(ctx: Context, v: String) { sp(ctx).edit().putString("tts", v).apply() }
     fun setReply(ctx: Context, v: String) { sp(ctx).edit().putString("reply", v).apply(); replyNow = v }
@@ -152,8 +154,62 @@ fun speechText(t: String): String {
     s = s.replace(Regex("https?://\\S+"), " ")
     s = s.replace(Regex("(?m)^\\s*[-•*]\\s+"), "")
     s = s.replace(Regex("[`*_#>~|\\[\\]{}<>\\\\]"), " ")
+    s = s.replace(Regex("([^.!?:;,])[ \\t]*\\n+[ \\t]*"), "$1. ")
     s = s.replace(Regex("\\s+"), " ").trim()
     return s
+}
+
+private var ttsChunkCount = 1
+
+fun ttsChunksOf(text: String): List<String> {
+    val parts = Regex("(?<=[.!?…])\\s+").split(text).filter { it.isNotBlank() }
+    val out = ArrayList<String>()
+    var cur = ""
+    for (p in parts) {
+        if (cur.isNotEmpty() && cur.length + p.length > 220) { out.add(cur); cur = p } else cur = if (cur.isEmpty()) p else "$cur $p"
+    }
+    if (cur.isNotEmpty()) out.add(cur)
+    return out.flatMap { c -> if (c.length <= 3500) listOf(c) else c.chunked(3500) }.ifEmpty { listOf(text) }
+}
+
+fun startTts(ctx: Context, m: Msg, from: Int) {
+    val eng = ttsEngine ?: return
+    if (!ttsReady) return
+    val text = speechText(m.text)
+    if (text.isBlank()) return
+    val chunks = ttsChunksOf(text)
+    ttsChunkCount = chunks.size
+    val start = from.coerceIn(0, chunks.size - 1)
+    eng.stop()
+    val lc = LangPrefs.tts(ctx).let { if (it == "auto") detectLang(text) else it }
+    val r = eng.setLanguage(Locale(lc))
+    if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+        eng.setLanguage(Locale.getDefault())
+        Toast.makeText(ctx, ctx.getString(R.string.tts_no_voice), Toast.LENGTH_LONG).show()
+    } else {
+        val vn = LangPrefs.voice(ctx)
+        if (vn.isNotBlank()) {
+            runCatching { eng.voices?.firstOrNull { it.name == vn && it.locale.language == lc } }.getOrNull()?.let { eng.voice = it }
+        }
+    }
+    ttsSpeakingId.value = m
+    ttsProgress.value = start.toFloat() / chunks.size
+    val key = System.identityHashCode(m)
+    eng.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        override fun onStart(id: String?) {
+            val i = id?.substringAfterLast(':')?.toIntOrNull() ?: return
+            ttsProgress.value = i.toFloat() / chunks.size
+        }
+        override fun onDone(id: String?) {
+            val i = id?.substringAfterLast(':')?.toIntOrNull() ?: return
+            if (i >= chunks.size - 1) { ttsSpeakingId.value = null; ttsProgress.value = 0f }
+        }
+        @Deprecated("Deprecated in Java")
+        override fun onError(id: String?) { ttsSpeakingId.value = null }
+    })
+    for (i in start until chunks.size) {
+        eng.speak(chunks[i], if (i == start) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "$key:$i")
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -367,7 +423,13 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     IconButton(onClick = { ttsEngine?.stop(); ttsSpeakingId.value = null }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Close, "Stop", tint = Gold, modifier = Modifier.size(18.dp))
                     }
-                    Slider(value = ttsProg, onValueChange = {}, modifier = Modifier.weight(1f),
+                    var drag by remember { mutableStateOf<Float?>(null) }
+                    Slider(value = drag ?: ttsProg, onValueChange = { drag = it },
+                        onValueChangeFinished = {
+                            val v = drag ?: 0f
+                            drag = null
+                            speakingId?.let { sm -> startTts(ctx, sm, (v * ttsChunkCount).toInt()) }
+                        }, modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
                     IconButton(onClick = { ttsEngine?.stop(); ttsSpeakingId.value = null }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.PlayArrow, "Playing", tint = Gold, modifier = Modifier.size(18.dp))
@@ -486,26 +548,7 @@ fun Bubble(
                         if (isSpeaking) {
                             ttsEngine?.stop(); ttsSpeakingId.value = null
                         } else {
-                            if (ttsReady) {
-                                ttsEngine?.stop()
-                                ttsSpeakingId.value = m
-                                ttsProgress.value = 0f
-                                val spoken0 = speechText(m.text)
-                                val lc = LangPrefs.tts(bctx).let { if (it == "auto") detectLang(spoken0) else it }
-                                ttsEngine?.setLanguage(Locale(lc))
-                                val words = spoken0.split(" ")
-                                val total = words.size.coerceAtLeast(1)
-                                var spoken = 0
-                                ttsEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                                    override fun onStart(id: String?) {}
-                                    override fun onDone(id: String?) { ttsSpeakingId.value = null; ttsProgress.value = 0f }
-                                    override fun onError(id: String?) { ttsSpeakingId.value = null }
-                                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                                        spoken++; ttsProgress.value = spoken.toFloat() / total
-                                    }
-                                })
-                                ttsEngine?.speak(spoken0, TextToSpeech.QUEUE_FLUSH, null, System.identityHashCode(m).toString())
-                            }
+                            if (ttsReady) startTts(bctx, m, 0)
                         }
                     }, modifier = Modifier.size(32.dp)) {
                         Icon(if (isSpeaking) PauseIcon else Icons.Default.PlayArrow,
@@ -657,6 +700,7 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
         "paid" -> stringResource(R.string.cat_paid)
         "local" -> stringResource(R.string.cat_local)
         "lang" -> stringResource(R.string.set_lang)
+        "voice" -> stringResource(R.string.set_voice)
         else -> stringResource(R.string.settings)
     }
 
@@ -671,6 +715,51 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
             if (sect == "menu") {
                 SetRow(stringResource(R.string.set_ai)) { sect = "ai" }
                 SetRow(stringResource(R.string.set_lang)) { sect = "lang" }
+                SetRow(stringResource(R.string.set_voice)) { sect = "voice" }
+            }
+            if (sect == "voice") {
+                val vctx = LocalContext.current
+                var chosen by remember { mutableStateOf(LangPrefs.voice(vctx)) }
+                val soonV = stringResource(R.string.soon)
+                val eng = ttsEngine
+                val vlist = remember(ttsReady) {
+                    runCatching { eng?.voices?.filter { it.locale.language in setOf("ru", "uk", "en") }?.sortedWith(compareBy<android.speech.tts.Voice>({ it.locale.language }, { it.name })) }.getOrNull() ?: emptyList()
+                }
+                Card(Modifier.fillMaxWidth().clickable { chosen = ""; LangPrefs.setVoice(vctx, "") }) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.voice_default), modifier = Modifier.weight(1f), color = if (chosen.isBlank()) Gold else Ink, fontWeight = FontWeight.Bold)
+                    }
+                }
+                for (v in vlist) {
+                    Card(Modifier.fillMaxWidth().clickable { chosen = v.name; LangPrefs.setVoice(vctx, v.name) }) {
+                        Row(Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(v.name + " · " + v.locale.language, modifier = Modifier.weight(1f), fontSize = 13.sp, color = if (chosen == v.name) Gold else Ink)
+                            TextButton(onClick = {
+                                val e = ttsEngine
+                                if (e != null) {
+                                    e.stop()
+                                    e.voice = v
+                                    val sample = when (v.locale.language) {
+                                        "ru" -> "Привет! Так звучит этот голос."
+                                        "uk" -> "Привіт! Так звучить цей голос."
+                                        else -> "Hello! This is how this voice sounds."
+                                    }
+                                    e.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "demo")
+                                }
+                            }) { Text(stringResource(R.string.voice_listen)) }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = {
+                    runCatching { vctx.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { Toast.makeText(vctx, vctx.getString(R.string.tts_install_fail), Toast.LENGTH_LONG).show() }
+                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.voice_install)) }
+                OutlinedButton(onClick = { Toast.makeText(vctx, soonV, Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.voice_import) + " · " + soonV)
+                }
+                OutlinedButton(onClick = { Toast.makeText(vctx, soonV, Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.voice_downloaded) + " · " + soonV)
+                }
             }
             if (sect == "lang") {
                 val sctx = LocalContext.current
@@ -700,14 +789,14 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
             if (sect == "paid") Text(stringResource(R.string.paid_note), fontSize = 13.sp)
 
             // TTS toggle
-            if (sect == "menu") Row(verticalAlignment = Alignment.CenterVertically) {
+            if (sect == "voice") Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.tts_setting), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.tts_hint), fontSize = 12.sp, color = Ink.copy(alpha = 0.6f))
                 }
                 Switch(checked = st.ttsEnabled, onCheckedChange = { st.setTts(it) })
             }
-            if (sect == "menu") HorizontalDivider()
+            if (sect == "voice" || sect == "menu") HorizontalDivider()
 
             for (p in Prov.values().filter { (sect == "free" && it.free) || (sect == "paid" && !it.free) }) {
                 Card(Modifier.fillMaxWidth()) {
