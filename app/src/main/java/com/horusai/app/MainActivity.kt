@@ -1,6 +1,14 @@
 package com.horusai.app
 
 import android.os.Bundle
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
@@ -106,10 +114,57 @@ private val PauseIcon: ImageVector by lazy {
 }
 private var ttsProgress = mutableStateOf(0f)             // 0..1
 
+object LangPrefs {
+    @Volatile var replyNow: String = "auto"
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("horus_lang", Context.MODE_PRIVATE)
+    fun ui(ctx: Context): String = sp(ctx).getString("ui", "") ?: ""
+    fun tts(ctx: Context): String = sp(ctx).getString("tts", "auto") ?: "auto"
+    fun reply(ctx: Context): String = sp(ctx).getString("reply", "auto") ?: "auto"
+    fun setUi(ctx: Context, v: String) { sp(ctx).edit().putString("ui", v).apply() }
+    fun setTts(ctx: Context, v: String) { sp(ctx).edit().putString("tts", v).apply() }
+    fun setReply(ctx: Context, v: String) { sp(ctx).edit().putString("reply", v).apply(); replyNow = v }
+    fun wrap(ctx: Context): Context {
+        val u = ui(ctx)
+        if (u.isBlank()) return ctx
+        val conf = Configuration(ctx.resources.configuration)
+        conf.setLocale(Locale(u))
+        return ctx.createConfigurationContext(conf)
+    }
+}
+
+fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) { if (c is Activity) return c; c = c.baseContext }
+    return null
+}
+
+fun detectLang(t: String): String {
+    if (t.any { it in "іїєґІЇЄҐ" }) return "uk"
+    val cyr = t.count { it in '\u0400'..'\u04FF' }
+    val lat = t.count { it in 'A'..'Z' || it in 'a'..'z' }
+    return if (cyr > lat) "ru" else "en"
+}
+
+fun speechText(t: String): String {
+    var s = t
+    s = s.replace(Regex("```[\\s\\S]*?```"), " ")
+    s = s.replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1")
+    s = s.replace(Regex("https?://\\S+"), " ")
+    s = s.replace(Regex("(?m)^\\s*[-•*]\\s+"), "")
+    s = s.replace(Regex("[`*_#>~|\\[\\]{}<>\\\\]"), " ")
+    s = s.replace(Regex("\\s+"), " ").trim()
+    return s
+}
+
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LangPrefs.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        LangPrefs.replyNow = LangPrefs.reply(this)
         val st = AppState(applicationContext)
         // Init TTS
         ttsEngine = TextToSpeech(this) { status ->
@@ -139,6 +194,57 @@ fun HorusTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun App(st: AppState) {
+    val lctx = LocalContext.current
+    var needLang by remember { mutableStateOf(LangPrefs.ui(lctx).isBlank()) }
+    if (needLang) {
+        LangPickerScreen { code ->
+            LangPrefs.setUi(lctx, code)
+            needLang = false
+            lctx.findActivity()?.recreate()
+        }
+    } else AppBody(st)
+}
+
+@Composable
+fun LangPickerScreen(onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Horus AI", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Text("Оберіть мову · Выберите язык · Choose language", color = Ink, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Ми помітили, що ви ще не обирали мову. Оберіть ту, якою вам зручніше. Мова відповідей ШІ від цього не залежить: ШІ відповідає тією мовою, якою ви пишете або говорите.", color = Ink.copy(alpha = 0.7f), fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("Мы заметили, что вы ещё не выбирали язык. Выберите тот, на котором вам удобнее. Язык ответов ИИ от этого не зависит: ИИ отвечает на том языке, на котором вы пишете или говорите.", color = Ink.copy(alpha = 0.7f), fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("We noticed you have not picked a language yet. Choose the one you prefer. The language of AI replies does not depend on it: the AI answers in the language you write or speak.", color = Ink.copy(alpha = 0.7f), fontSize = 13.sp)
+        Spacer(Modifier.height(20.dp))
+        for ((code, label) in listOf("uk" to "Українська", "ru" to "Русский", "en" to "English")) {
+            Button(onClick = { onPick(code) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Text(label) }
+        }
+    }
+}
+
+@Composable
+fun LangRow(title: String, current: String, options: List<Pair<String, String>>, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth().clickable { open = true }) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontWeight = FontWeight.Bold, color = Gold, modifier = Modifier.weight(1f))
+            Box {
+                Text(options.firstOrNull { it.first == current }?.second ?: current)
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    for ((code, label) in options) {
+                        DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onPick(code) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppBody(st: AppState) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf("chat") }
@@ -281,7 +387,7 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                                     // Remove the user message and everything after it; handle() re-adds the user message
                                     val uIdx = chat.msgs.indexOf(userMsg)
                                     while (chat.msgs.size > uIdx) chat.msgs.removeAt(uIdx)
-                                    st.scope.launch { Core.handle(ctx, st, chat, userMsg.text) }
+                                    st.scope.launch { Core.handle(ctx, st, chat, userMsg.text, userMsg.shown) }
                                 }
                             }
                         }
@@ -307,8 +413,17 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                             onClick = { plusMenu = false; Toast.makeText(ctx, soon, Toast.LENGTH_SHORT).show() })
                     }
                 }
-                OutlinedTextField(value = input, onValueChange = { input = it },
-                    modifier = Modifier.weight(1f), placeholder = { Text(stringResource(R.string.type_message)) }, maxLines = 5)
+                BasicTextField(value = input, onValueChange = { input = it },
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                    textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Gold), maxLines = 5,
+                    decorationBox = { inner ->
+                        Box(Modifier.border(1.dp, Gold, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            if (input.isEmpty()) Text(stringResource(R.string.type_message), color = Ink.copy(alpha = 0.5f), fontSize = 15.sp)
+                            inner()
+                        }
+                    })
                 IconButton(onClick = {
                     runCatching { micLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
                         .onFailure { Toast.makeText(ctx, micFail, Toast.LENGTH_SHORT).show() }
@@ -318,9 +433,11 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                 }
                 IconButton(enabled = !st.busy && (input.isNotBlank() || attached != null), onClick = {
                     val a = attached
-                    val t = input.trim() + if (a != null) "\n\n[" + a.first + "]\n" + a.second else ""
+                    val typed = input.trim()
+                    val t = typed + if (a != null) "\n\n[" + a.first + "]\n" + a.second else ""
+                    val sh = if (a != null) (typed + "\n📎 " + a.first).trim() else ""
                     input = ""; attached = null
-                    st.scope.launch { Core.handle(ctx, st, chat, t.trim()) }
+                    st.scope.launch { Core.handle(ctx, st, chat, t.trim(), sh) }
                 }) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.send), tint = Gold)
                 }
@@ -347,14 +464,14 @@ fun Bubble(
             Text(m.from, color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
         Box(Modifier.widthIn(max = 320.dp).background(bg, RoundedCornerShape(14.dp)).padding(10.dp)) {
-            SelectionContainer { Text(m.text, color = if (sys) MaterialTheme.colorScheme.onErrorContainer else Ink) }
+            SelectionContainer { Text(if (m.shown.isNotBlank()) m.shown else m.text, color = if (sys) MaterialTheme.colorScheme.onErrorContainer else Ink) }
         }
 
         // Action buttons row
         if (!sys) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                 // Copy button (both user and AI)
-                IconButton(onClick = { clip.setText(AnnotatedString(m.text)) }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { clip.setText(AnnotatedString(if (m.shown.isNotBlank()) m.shown else m.text)) }, modifier = Modifier.size(32.dp)) {
                     Icon(CopyIcon, stringResource(R.string.copy), tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
                 }
                 // Share stub (paper plane) - both user and AI
@@ -364,6 +481,7 @@ fun Bubble(
                 if (m.role == "ai") {
                     // TTS play/pause
                     val isSpeaking = speakingId === m
+                    val bctx = LocalContext.current
                     IconButton(onClick = {
                         if (isSpeaking) {
                             ttsEngine?.stop(); ttsSpeakingId.value = null
@@ -372,7 +490,10 @@ fun Bubble(
                                 ttsEngine?.stop()
                                 ttsSpeakingId.value = m
                                 ttsProgress.value = 0f
-                                val words = m.text.split(" ")
+                                val spoken0 = speechText(m.text)
+                                val lc = LangPrefs.tts(bctx).let { if (it == "auto") detectLang(spoken0) else it }
+                                ttsEngine?.setLanguage(Locale(lc))
+                                val words = spoken0.split(" ")
                                 val total = words.size.coerceAtLeast(1)
                                 var spoken = 0
                                 ttsEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -383,7 +504,7 @@ fun Bubble(
                                         spoken++; ttsProgress.value = spoken.toFloat() / total
                                     }
                                 })
-                                ttsEngine?.speak(m.text, TextToSpeech.QUEUE_FLUSH, null, System.identityHashCode(m).toString())
+                                ttsEngine?.speak(spoken0, TextToSpeech.QUEUE_FLUSH, null, System.identityHashCode(m).toString())
                             }
                         }
                     }, modifier = Modifier.size(32.dp)) {
@@ -535,6 +656,7 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
         "free" -> stringResource(R.string.cat_free)
         "paid" -> stringResource(R.string.cat_paid)
         "local" -> stringResource(R.string.cat_local)
+        "lang" -> stringResource(R.string.set_lang)
         else -> stringResource(R.string.settings)
     }
 
@@ -548,6 +670,19 @@ fun SettingsScreen(st: AppState, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (sect == "menu") {
                 SetRow(stringResource(R.string.set_ai)) { sect = "ai" }
+                SetRow(stringResource(R.string.set_lang)) { sect = "lang" }
+            }
+            if (sect == "lang") {
+                val sctx = LocalContext.current
+                val auto = stringResource(R.string.lang_auto)
+                val named = listOf("ru" to "Русский", "uk" to "Українська", "en" to "English")
+                var ttsL by remember { mutableStateOf(LangPrefs.tts(sctx)) }
+                var repL by remember { mutableStateOf(LangPrefs.reply(sctx)) }
+                LangRow(stringResource(R.string.lang_ui), LangPrefs.ui(sctx).ifBlank { "en" }, named) { c ->
+                    LangPrefs.setUi(sctx, c); sctx.findActivity()?.recreate()
+                }
+                LangRow(stringResource(R.string.lang_tts), ttsL, listOf("auto" to auto) + named) { c -> ttsL = c; LangPrefs.setTts(sctx, c) }
+                LangRow(stringResource(R.string.lang_reply), repL, listOf("auto" to auto) + named) { c -> repL = c; LangPrefs.setReply(sctx, c) }
             }
             if (sect == "ai") {
                 SetRow(stringResource(R.string.cat_free)) { sect = "free" }

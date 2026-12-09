@@ -27,7 +27,7 @@
     <string name="model_label">Model name</string>
     <string name="get_key">Get key</string>
     <string name="about_title">About Horus AI</string>
-    <string name="about_text">Horus AI puts several AIs in one chat. Start a message with a name, for example Claude, to ask only that AI. Keys and chats stay on this device; messages go only to the AIs you turned on. The app language follows your phone language.</string>
+    <string name="about_text">Horus AI puts several AIs in one chat. Start a message with a name, for example Claude, to ask only that AI. Keys and chats stay on this device; messages go only to the AIs you turned on. You can change the language in Settings.</string>
     <string name="err_no_keys">Add at least one API key in Settings first.</string>
     <string name="err_ai_off">%s is turned off or has no key.</string>
     <string name="free">free</string>
@@ -71,6 +71,11 @@
     <string name="cat_local">Local AI</string>
     <string name="local_info">Horus AI and other local models will be added here. Coming soon.</string>
     <string name="soon">Coming soon</string>
+    <string name="set_lang">Language</string>
+    <string name="lang_ui">App language</string>
+    <string name="lang_tts">Voice language</string>
+    <string name="lang_reply">AI reply language</string>
+    <string name="lang_auto">Auto</string>
     <string name="mic_unavailable">Speech recognition is not available on this device</string>
     <string name="file_read_fail">Could not read the file</string>
     <string name="attach_btn">Attach</string>

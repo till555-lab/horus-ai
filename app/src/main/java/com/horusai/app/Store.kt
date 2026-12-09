@@ -72,7 +72,8 @@ class Msg(
     val from: String = "",
     val note: String = "",
     val sentAt: Long = 0L,
-    val thinkMs: Long = 0L
+    val thinkMs: Long = 0L,
+    val shown: String = ""
 )
 
 class Chat(val id: Long, title: String) {
@@ -161,7 +162,7 @@ class AppState(ctx: Context) {
                     ch.msgs.add(Msg(
                         m.getString("r"), m.getString("t"),
                         m.optString("f"), m.optString("n"),
-                        m.optLong("sa", 0L), m.optLong("th", 0L)
+                        m.optLong("sa", 0L), m.optLong("th", 0L), m.optString("sh")
                     ))
                 }
                 chats.add(ch)
@@ -188,7 +189,7 @@ class AppState(ctx: Context) {
                 for (m in c.msgs) {
                     ms.put(JSONObject().put("r", m.role).put("t", m.text)
                         .put("f", m.from).put("n", m.note)
-                        .put("sa", m.sentAt).put("th", m.thinkMs))
+                        .put("sa", m.sentAt).put("th", m.thinkMs).put("sh", m.shown))
                 }
                 arr.put(JSONObject().put("id", c.id).put("title", c.title).put("m", ms))
             }

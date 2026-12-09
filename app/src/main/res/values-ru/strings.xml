@@ -27,7 +27,7 @@
     <string name="model_label">Название модели</string>
     <string name="get_key">Получить ключ</string>
     <string name="about_title">О Horus AI</string>
-    <string name="about_text">Horus AI объединяет несколько ИИ в одном чате. Начните сообщение с имени, например «Клод, ...», чтобы спросить только этот ИИ. Ключи и чаты хранятся на этом устройстве; сообщения уходят только тем ИИ, которые вы включили. Язык приложения совпадает с языком телефона.</string>
+    <string name="about_text">Horus AI объединяет несколько ИИ в одном чате. Начните сообщение с имени, например «Клод, ...», чтобы спросить только этот ИИ. Ключи и чаты хранятся на этом устройстве; сообщения уходят только тем ИИ, которые вы включили. Язык можно сменить в настройках.</string>
     <string name="err_no_keys">Сначала добавьте хотя бы один API-ключ в настройках.</string>
     <string name="err_ai_off">%s выключен или без ключа.</string>
     <string name="free">бесплатная</string>
@@ -71,6 +71,11 @@
     <string name="cat_local">Локальные ИИ</string>
     <string name="local_info">Здесь будут Horus AI и другие локальные модели. Скоро.</string>
     <string name="soon">Скоро</string>
+    <string name="set_lang">Язык</string>
+    <string name="lang_ui">Язык приложения</string>
+    <string name="lang_tts">Язык озвучки</string>
+    <string name="lang_reply">Язык ответов ИИ</string>
+    <string name="lang_auto">Авто</string>
     <string name="mic_unavailable">Распознавание речи недоступно на этом устройстве</string>
     <string name="file_read_fail">Не удалось прочитать файл</string>
     <string name="attach_btn">Прикрепить</string>
