@@ -71,6 +71,7 @@
     <string name="cat_local">Local AI</string>
     <string name="local_info">Horus AI and other local models will be added here. Coming soon.</string>
     <string name="soon">Coming soon</string>
+    <string name="lang_voicein">Voice input language</string>
     <string name="voice_show_all">Show all voices</string>
     <string name="voice_show_less">Show fewer voices</string>
     <string name="set_voice">Voice</string>
