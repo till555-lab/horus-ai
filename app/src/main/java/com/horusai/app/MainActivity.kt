@@ -1,6 +1,12 @@
 package com.horusai.app
 
 import android.os.Bundle
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import android.os.Build
+import android.media.AudioManager
+import android.content.ComponentName
+import android.speech.RecognitionService
 import android.os.Handler
 import android.os.Looper
 import android.content.pm.PackageManager
@@ -154,23 +160,64 @@ class Dictation(private val ctx: Context) {
     private var active = false
     private var committed = ""
     private var lang = ""
+    private var noMatch = 0
+    private var timeouts = 0
+    private var busy = 0
+    private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val muted = ArrayList<Int>()
     var onUpdate: (String) -> Unit = {}
-    var onEnd: () -> Unit = {}
+    var onEnd: (Int) -> Unit = {}
 
     private fun join(a: String, b: String) = if (a.isBlank()) b else if (b.isBlank()) a else a.trimEnd() + " " + b
 
+    private fun service(): ComponentName? = try {
+        ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .firstOrNull { it.serviceInfo.packageName == "com.google.android.googlequicksearchbox" }
+            ?.let { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+    } catch (e: Exception) { null }
+
+    fun debugInfo(): String = "svc=" + (service()?.packageName ?: "default") + ", avail=" + SpeechRecognizer.isRecognitionAvailable(ctx)
+
+    fun micBusy(): Boolean = try {
+        Build.VERSION.SDK_INT >= 24 && am.activeRecordingConfigurations.isNotEmpty()
+    } catch (e: Exception) { false }
+
+    private fun muteBeep() {
+        for (st in intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)) {
+            try {
+                if (!am.isStreamMute(st)) { am.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0); muted.add(st) }
+            } catch (e: Exception) {}
+        }
+    }
+
+    private fun unmuteBeep() {
+        for (st in muted) { try { am.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) {} }
+        muted.clear()
+    }
+
     fun start(langCode: String): Boolean {
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) return false
+        if (service() == null && !SpeechRecognizer.isRecognitionAvailable(ctx)) return false
         lang = langCode
         committed = ""
+        noMatch = 0; timeouts = 0; busy = 0
         active = true
+        muteBeep()
         listen()
         return true
     }
 
+    private fun fail(code: Int) {
+        active = false
+        rec?.destroy()
+        rec = null
+        unmuteBeep()
+        onEnd(code)
+    }
+
     private fun listen() {
         rec?.destroy()
-        val r = SpeechRecognizer.createSpeechRecognizer(ctx)
+        val comp = service()
+        val r = if (comp != null) SpeechRecognizer.createSpeechRecognizer(ctx, comp) else SpeechRecognizer.createSpeechRecognizer(ctx)
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -180,38 +227,70 @@ class Dictation(private val ctx: Context) {
             override fun onEvent(t: Int, p: Bundle?) {}
             override fun onPartialResults(b: Bundle?) {
                 val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-                if (active) onUpdate(join(committed, t))
+                if (active && t.isNotBlank()) { noMatch = 0; timeouts = 0; busy = 0; onUpdate(join(committed, t)) }
             }
             override fun onResults(b: Bundle?) {
                 val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                 if (!active) return
+                if (t.isNotBlank()) { noMatch = 0; timeouts = 0; busy = 0 }
                 committed = join(committed, t)
                 onUpdate(committed)
                 restart()
             }
             override fun onError(e: Int) {
                 if (!active) return
-                if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) restart()
-                else { active = false; onEnd() }
+                when (e) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> { noMatch++; if (noMatch >= 3) fail(100) else restart() }
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> { timeouts++; if (timeouts >= 3) fail(101) else restart() }
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { busy++; if (busy >= 3) fail(8) else restart() }
+                    else -> fail(e)
+                }
             }
         })
         rec = r
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        if (lang.isNotBlank()) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+        if (lang.isNotBlank()) {
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+        } else {
+            i.putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+            i.putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("ru-RU", "uk-UA", "en-US"))
+            i.putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
+        }
         r.startListening(i)
     }
 
     private fun restart() {
-        Handler(Looper.getMainLooper()).postDelayed({ if (active) listen() }, 200)
+        Handler(Looper.getMainLooper()).postDelayed({ if (active) listen() }, 250)
     }
 
     fun stop() {
         active = false
         rec?.destroy()
         rec = null
+        unmuteBeep()
     }
+}
+
+fun dictErrText(ctx: Context, code: Int, info: String): String {
+    val vn = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "?" }
+    return ctx.getString(dictErrRes(code)) + "\n[" + code + "] Horus " + vn + ", Android " + Build.VERSION.SDK_INT + ", " + Build.MANUFACTURER + " " + Build.MODEL + ", " + info
+}
+
+fun dictErrRes(code: Int): Int = when (code) {
+    1, 2 -> R.string.err_network
+    3 -> R.string.err_audio
+    4, 11 -> R.string.err_server
+    8 -> R.string.err_mic_busy
+    9 -> R.string.err_no_perm
+    10 -> R.string.err_too_many
+    12 -> R.string.err_lang_unsupported
+    13 -> R.string.err_lang_unavailable
+    100 -> R.string.err_no_match
+    101 -> R.string.err_no_speech
+    103 -> R.string.err_no_service
+    else -> R.string.err_other
 }
 
 fun detectLang(t: String): String {
@@ -410,13 +489,18 @@ fun AppBody(st: AppState) {
                         )
                     }
                 }
-                NavigationDrawerItem(
-                    label = { Text(stringResource(R.string.settings)) },
-                    icon = { Icon(Icons.Default.Settings, null) },
-                    selected = screen == "settings",
-                    onClick = { screen = "settings"; scope.launch { drawer.close() } },
-                    modifier = Modifier.padding(12.dp)
-                )
+                val vctx2 = LocalContext.current
+                val vname = remember { try { vctx2.packageManager.getPackageInfo(vctx2.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(R.string.settings)) },
+                        icon = { Icon(Icons.Default.Settings, null) },
+                        selected = screen == "settings",
+                        onClick = { screen = "settings"; scope.launch { drawer.close() } },
+                        modifier = Modifier.padding(12.dp).weight(1f)
+                    )
+                    Text("v" + vname, fontSize = 11.sp, color = Ink.copy(alpha = 0.5f), modifier = Modifier.padding(end = 16.dp))
+                }
             }
         }
     ) {
@@ -460,15 +544,19 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
         }
     }
     var listening by remember { mutableStateOf(false) }
+    var dictError by remember { mutableStateOf<String?>(null) }
+    val clipM = LocalClipboardManager.current
+    val copiedMsg = stringResource(R.string.err_copied)
     var dictBase by remember { mutableStateOf("") }
     val dict = remember { Dictation(ctx) }
     DisposableEffect(Unit) { onDispose { dict.stop() } }
     val beginDict: () -> Unit = {
         dictBase = input
         dict.onUpdate = { t -> input = if (dictBase.isBlank()) t else dictBase.trimEnd() + " " + t }
-        dict.onEnd = { listening = false; Toast.makeText(ctx, micFail, Toast.LENGTH_SHORT).show() }
+        dict.onEnd = { code -> listening = false; dictError = dictErrText(ctx, code, dict.debugInfo()) }
         val l = LangPrefs.voiceIn(ctx).let { if (it == "auto") "" else it }
-        if (dict.start(l)) listening = true else Toast.makeText(ctx, micFail, Toast.LENGTH_SHORT).show()
+        if (dict.micBusy()) Toast.makeText(ctx, ctx.getString(R.string.err_mic_busy_warn), Toast.LENGTH_LONG).show()
+        if (dict.start(l)) { listening = true; dictError = null } else dictError = dictErrText(ctx, 103, dict.debugInfo())
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) beginDict() else Toast.makeText(ctx, micFail, Toast.LENGTH_SHORT).show()
@@ -541,6 +629,22 @@ fun ChatScreen(st: AppState, onMenu: () -> Unit, onPanel: () -> Unit) {
                     )
                 }
                 if (st.busy) { item { Text(stringResource(R.string.thinking), color = Gold, fontSize = 13.sp) } }
+            }
+            dictError?.let { e ->
+                Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).pointerInput(e) {
+                            detectTapGestures(onDoubleTap = {
+                                clipM.setText(AnnotatedString(e))
+                                Toast.makeText(ctx, copiedMsg, Toast.LENGTH_SHORT).show()
+                            })
+                        }) {
+                            Text(e, fontSize = 13.sp)
+                            Text(stringResource(R.string.err_copy_hint), fontSize = 11.sp, color = Ink.copy(alpha = 0.5f))
+                        }
+                        IconButton(onClick = { dictError = null }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) }
+                    }
+                }
             }
             attached?.let { a ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
